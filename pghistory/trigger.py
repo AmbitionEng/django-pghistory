@@ -99,7 +99,9 @@ class Event(pgtrigger.Composer):
         if hasattr(self.event_model, "pgh_context"):
             if isinstance(self.event_model._meta.get_field("pgh_context"), models.ForeignKey):
                 if self.level == pgtrigger.Statement:
-                    fields["pgh_context_id"] = "_pgh_attached_context.value"
+                    # A scalar subquery runs once, when the first row is selected, so a
+                    # statement that writes no event attaches no context.
+                    fields["pgh_context_id"] = "(SELECT _pgh_attach_context())"
                 else:
                     fields["pgh_context_id"] = "_pgh_attach_context()"
             elif isinstance(self.event_model._meta.get_field("pgh_context"), utils.JSONField):
@@ -123,13 +125,10 @@ class Event(pgtrigger.Composer):
         vals = ", ".join(val for val in fields.values())
         if self.level == pgtrigger.Statement:
             sql = f"""
-                WITH _pgh_attached_context AS (
-                    SELECT _pgh_attach_context() AS value
-                )
                 INSERT INTO "{self.event_model._meta.db_table}" ({cols})
                 SELECT {vals} FROM (
                     SELECT {alias}.* FROM {{cond_{alias}}}
-                ) AS {alias}, _pgh_attached_context;
+                ) AS {alias};
                 RETURN NULL;
             """
         else:
