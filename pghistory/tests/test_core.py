@@ -883,25 +883,17 @@ def test_conditional_statement_trigger():
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("operation", ["insert", "update", "delete"])
-def test_conditional_statement_trigger_no_match_attaches_no_context(operation):
+def test_conditional_statement_trigger_no_context():
     """
-    A statement-level trigger whose condition matches no row creates no context.
-
-    The planner reads the transition table first only when it is small, so the
-    statement touches enough rows to get the other plan.
+    Verifies that conditional statement-level triggers don't create a context
+    when no events are written
     """
-    rows = [test_models.CondStatement(int_field1=60, int_field2=2) for _ in range(100)]
-    if operation != "insert":
-        test_models.CondStatement.objects.bulk_create(rows)
-
     with pghistory.context(key="value"):
-        if operation == "insert":
-            test_models.CondStatement.objects.bulk_create(rows)
-        elif operation == "update":
-            test_models.CondStatement.objects.update(int_field2=1)
-        else:
-            test_models.CondStatement.objects.all().delete()
+        test_models.CondStatement.objects.bulk_create(
+            [test_models.CondStatement(int_field1=60, int_field2=2) for _ in range(100)]
+        )
+        test_models.CondStatement.objects.update(int_field2=1)
+        test_models.CondStatement.objects.all().delete()
 
     assert not test_models.CondStatementEvent.objects.exists()
     assert not pghistory.models.Context.objects.exists()
