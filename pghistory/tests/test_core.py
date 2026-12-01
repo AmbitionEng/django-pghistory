@@ -118,6 +118,7 @@ def test_denorm_context_tracking(denorm_context_model):
 
     event_no_id = denorm_model.event_no_id.order_by("pgh_id").last()
     assert event_no_id.pgh_context == {"hello": "world"}
+    assert not pghistory.models.Context.objects.exists()
 
 
 @pytest.mark.django_db
@@ -879,3 +880,28 @@ def test_conditional_statement_trigger():
     first = test_models.CondStatement.objects.order_by("id").first()
     test_models.CondStatement.objects.filter(id=first.id).update(id=first.id + 1000, int_field1=-1)
     assert test_models.CondStatementEvent.objects.all().count() == 15
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("operation", ["insert", "update", "delete"])
+def test_conditional_statement_trigger_no_match_attaches_no_context(operation):
+    """
+    A statement-level trigger whose condition matches no row creates no context.
+
+    The planner reads the transition table first only when it is small, so the
+    statement touches enough rows to get the other plan.
+    """
+    rows = [test_models.CondStatement(int_field1=60, int_field2=2) for _ in range(100)]
+    if operation != "insert":
+        test_models.CondStatement.objects.bulk_create(rows)
+
+    with pghistory.context(key="value"):
+        if operation == "insert":
+            test_models.CondStatement.objects.bulk_create(rows)
+        elif operation == "update":
+            test_models.CondStatement.objects.update(int_field2=1)
+        else:
+            test_models.CondStatement.objects.all().delete()
+
+    assert not test_models.CondStatementEvent.objects.exists()
+    assert not pghistory.models.Context.objects.exists()
