@@ -52,12 +52,14 @@ def test_custom_event_proxy():
     user = ddf.G("auth.User", username="hello")
 
     with pghistory.context(url="https://www.google.com", user=user.pk):
-        ddf.G(test_models.EventModel)
+        obj = ddf.G(test_models.EventModel)
 
     if django.VERSION < (3, 2):  # pragma: no cover
         with pytest.raises(RuntimeError):
             assert test_models.CustomEventProxy.objects.values("url", "auth_user__username")
     else:
+        # Loading the full event requires the CTE to preserve the pgh_obj_id column name.
+        assert test_models.CustomEventProxy.objects.get().pgh_obj_id == obj.pk
         assert list(test_models.CustomEventProxy.objects.values("url", "auth_user__username")) == [
             {"url": "https://www.google.com", "auth_user__username": "hello"}
         ]
