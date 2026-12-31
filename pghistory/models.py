@@ -81,8 +81,9 @@ class EventQueryCompiler(SQLCompiler):
             f"_{field.column}": Cast(field.pgh_proxy, output_field=field)
             for field in self.proxy_fields
         }
+        # Django 5.2 uses values() names as SQL aliases. Keep foreign key IDs in the CTE.
         values = [
-            field.name for field in event_model._meta.fields if not hasattr(field, "pgh_proxy")
+            field.attname for field in event_model._meta.fields if not hasattr(field, "pgh_proxy")
         ] + [f"_{field.column}" for field in self.proxy_fields]
 
         qset = models.QuerySet(event_model).annotate(**annotations).values(*values)
